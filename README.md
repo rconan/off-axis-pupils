@@ -1,7 +1,7 @@
 # GMT off-axis pupils
 
 Binary masks of the GMT exit pupil seen from sources off-axis along x and/or y, ray traced through
-M1 and M2 with [crseo](../crseo), computed on an AWS Batch GPU and served by an authenticated HTTP API.
+M1 and M2 with [crseo](https://github.com/rconan/crseo), computed on an AWS Batch GPU and served by an authenticated HTTP API.
 Users only need the CLI and an account, no AWS credentials.
 
 ```
@@ -23,7 +23,7 @@ Ask the administrator for an account (you receive a temporary password by email)
 `configure` settings, then:
 
 ```shell
-cargo install --path cli        # or a binary from the administrator
+cargo install --git https://github.com/rconan/off-axis-pupils off-axis-pupils
 off-axis-pupils configure --api-url https://<api>.execute-api.us-west-2.amazonaws.com --client-id <id>
 off-axis-pupils login           # the first time, you choose a new password
 off-axis-pupils run --fields 0,6,8,10 --axes x,y --n-px 1001
@@ -48,8 +48,8 @@ only the mirror outlines are used, but crseo loads the files.
 
 ## Deployment
 
-Requires Docker (with `sudo` here), the AWS CLI with administrator credentials, and the
-[crseo](../crseo) checkout next to this one (it is copied into the image).
+Requires Docker (with `sudo` here) and the AWS CLI with permissions on Batch, ECR, IAM, Lambda,
+API Gateway, Cognito, CloudFormation and S3.
 
 ```shell
 DOCKER="sudo docker" ./deploy.sh

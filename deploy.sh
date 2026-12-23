@@ -21,16 +21,15 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 REGISTRY=$ACCOUNT.dkr.ecr.$REGION.amazonaws.com
 
-# the image tag: crseo and off-axis-pupils commits
-rev() { git -C "$1" rev-parse --short HEAD; git -C "$1" diff --quiet HEAD -- || echo dirty; }
-IMAGE_TAG=${IMAGE_TAG:-$(echo "$(rev "$HERE/../crseo")-$(rev "$HERE")" | tr '\n' '-' | sed 's/-*$//')}
+# the image tag: the commit, -dirty with uncommitted changes
+IMAGE_TAG=${IMAGE_TAG:-$(git -C "$HERE" rev-parse --short HEAD)$(git -C "$HERE" diff --quiet HEAD -- || echo -dirty)}
 IMAGE=$REGISTRY/$REPO:$IMAGE_TAG
 
 if [ -z "${SKIP_BUILD:-}" ]; then
   aws ecr describe-repositories --region "$REGION" --repository-names $REPO >/dev/null 2>&1 ||
     aws ecr create-repository --region "$REGION" --repository-name $REPO >/dev/null
   aws ecr get-login-password --region "$REGION" | $DOCKER login --username AWS --password-stdin "$REGISTRY"
-  $DOCKER build -f "$HERE/Dockerfile" -t "$IMAGE" "$HERE/.."
+  $DOCKER build -t "$IMAGE" "$HERE"
   $DOCKER push "$IMAGE"
 fi
 

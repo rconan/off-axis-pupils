@@ -384,6 +384,8 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 [[package]]
 name = "crseo"
 version = "3.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e75fe4813d1a29ab01d9c7a988469d6afad8ace38ba21e9517c8ae863eb9096"
 dependencies = [
  "anyhow",
  "crseo-sys",
@@ -404,6 +406,8 @@ dependencies = [
 [[package]]
 name = "crseo-sys"
 version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c214304cbec9abd38b2413e60f02e371c5158978123d33dbaadf0d2589d4887"
 dependencies = [
  "bindgen",
  "cmake",

@@ -1,6 +1,5 @@
-# GMT off-axis pupils AWS Batch job, built from the parent directory of crseo and off-axis-pupils:
-#   docker build -f off-axis-pupils/Dockerfile -t off-axis-pupils ..
-# (deploy.sh does it), the build context is filtered by Dockerfile.dockerignore
+# GMT off-axis pupils AWS Batch job, built from this directory (deploy.sh does it):
+#   docker build -t off-axis-pupils .
 ARG CUDA=12.1.1
 FROM nvidia/cuda:${CUDA}-devel-ubuntu22.04 AS builder
 RUN apt-get update && \
@@ -16,10 +15,8 @@ ENV PATH=/root/.cargo/bin:/usr/local/cuda/bin:$PATH \
     CUDAARCHS="75;86;89" \
     CARGO_TARGET_DIR=/target
 WORKDIR /src
-COPY crseo crseo
-COPY off-axis-pupils off-axis-pupils
-RUN cd off-axis-pupils && \
-    cargo build --release --locked -p off-axis-pupils-job && \
+COPY . .
+RUN cargo build --release --locked -p off-axis-pupils-job && \
     cp /target/release/off-axis-pupils-job /usr/local/bin/
 
 FROM nvidia/cuda:${CUDA}-runtime-ubuntu22.04
