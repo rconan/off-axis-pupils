@@ -1,0 +1,16 @@
+[package]
+name = "off-axis-pupils"
+description = "CLI to compute GMT off-axis exit-pupil masks on AWS Batch"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dirs = "6"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+rpassword = "7"

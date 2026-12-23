@@ -1,0 +1,18 @@
+[package]
+name = "off-axis-pupils-job"
+description = "GMT off-axis exit-pupil masks, the AWS Batch job"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+crseo = { path = "../../crseo" }
+futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+object_store = { version = "0.13", features = ["aws"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "io-util"] }

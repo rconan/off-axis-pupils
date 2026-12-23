@@ -1,0 +1,13 @@
+# the build context is the parent directory: only crseo and off-axis-pupils sources
+*
+!crseo
+!off-axis-pupils
+**/.git
+**/target
+crseo/*.pkl
+crseo/*.png
+crseo/off_axis_pupils
+crseo/off_axis_pupils.zip
+off-axis-pupils/pupils
+off-axis-pupils/lambda
+off-axis-pupils/infra

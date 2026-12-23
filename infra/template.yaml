@@ -1,0 +1,253 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  GMT off-axis exit-pupil masks: an AWS Batch GPU job behind an HTTP API authenticated
+  with a Cognito user pool. Deployed with deploy.sh (aws cloudformation package + deploy).
+
+Parameters:
+  ImageUri:
+    Type: String
+    Description: ECR image of the Batch job
+  JobQueue:
+    Type: String
+    Default: B0Q
+    Description: Batch GPU job queue (g4dn compute environment)
+  Bucket:
+    Type: String
+    Default: gmto.im.grim
+    Description: Bucket of the mirror mode files and of the results
+  Prefix:
+    Type: String
+    Default: off-axis-pupils
+    Description: Results prefix in the bucket
+  ModesPrefix:
+    Type: String
+    Default: 20240401_1605_zen_30_M1_202110_ASM_202403_Mount_202305_IDOM_concreteAndFoundation_M1Fans
+    Description: Prefix of "bending modes.ceo" and "Karhunen-Loeve.ceo" in the bucket
+  MaxNPx:
+    Type: Number
+    Default: 2049
+  MaxZenithArcmin:
+    Type: Number
+    Default: 15
+
+Resources:
+  # --- Batch job -------------------------------------------------------------------------
+  JobRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: off-axis-pupils-job
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "arn:aws:s3:::${Bucket}/${ModesPrefix}/bending modes.ceo"
+                  - !Sub "arn:aws:s3:::${Bucket}/${ModesPrefix}/Karhunen-Loeve.ceo"
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "arn:aws:s3:::${Bucket}/${Prefix}/*"
+
+  JobDefinition:
+    Type: AWS::Batch::JobDefinition
+    Properties:
+      JobDefinitionName: off-axis-pupils
+      Type: container
+      PlatformCapabilities: [EC2]
+      Timeout: { AttemptDurationSeconds: 1800 }
+      RetryStrategy: { Attempts: 1 }
+      Parameters:
+        fields: "0,6,8,10"
+        axes: "x,y"
+        n_px: "1001"
+        output: !Sub "s3://${Bucket}/${Prefix}/manual"
+      ContainerProperties:
+        Image: !Ref ImageUri
+        JobRoleArn: !GetAtt JobRole.Arn
+        Command:
+          [--fields, "Ref::fields", --axes, "Ref::axes", --n-px, "Ref::n_px", --output, "Ref::output"]
+        ResourceRequirements:
+          - { Type: VCPU, Value: "2" }
+          - { Type: MEMORY, Value: "12000" }
+          - { Type: GPU, Value: "1" }
+        Environment:
+          - { Name: AWS_REGION, Value: !Ref AWS::Region }
+          - { Name: MODES_URL, Value: !Sub "s3://${Bucket}/${ModesPrefix}" }
+
+  # --- API -------------------------------------------------------------------------------
+  ApiFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: off-axis-pupils-api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: batch:SubmitJob
+                Resource:
+                  - !Sub "arn:aws:batch:${AWS::Region}:${AWS::AccountId}:job-queue/${JobQueue}"
+                  - !Sub "arn:aws:batch:${AWS::Region}:${AWS::AccountId}:job-definition/off-axis-pupils:*"
+              - Effect: Allow
+                Action: batch:DescribeJobs
+                Resource: "*"
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "arn:aws:s3:::${Bucket}/${Prefix}/*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:aws:s3:::${Bucket}"
+                Condition:
+                  StringLike: { "s3:prefix": !Sub "${Prefix}/*" }
+
+  ApiFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: off-axis-pupils-api
+      Description: Submits the off-axis pupils Batch jobs and serves their results
+      Runtime: python3.13
+      Handler: handler.handler
+      Code: ../lambda
+      Role: !GetAtt ApiFunctionRole.Arn
+      Timeout: 20
+      MemorySize: 256
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          PREFIX: !Ref Prefix
+          JOB_QUEUE: !Ref JobQueue
+          JOB_DEFINITION: !Ref JobDefinition
+          MAX_N_PX: !Ref MaxNPx
+          MAX_ZENITH_ARCMIN: !Ref MaxZenithArcmin
+
+  ApiFunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/off-axis-pupils-api
+      RetentionInDays: 90
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: off-axis-pupils
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        InviteMessageTemplate:
+          EmailSubject: Your GMT off-axis pupils account
+          EmailMessage: >-
+            You can now compute GMT off-axis pupil masks with the off-axis-pupils CLI.
+            Sign in with `off-axis-pupils login`, email {username}, temporary password {####}
+            (you will choose a new one).
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 7
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: off-axis-pupils-cli
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      IdTokenValidity: 1
+      RefreshTokenValidity: 30
+      TokenValidityUnits: { IdToken: hours, AccessToken: hours, RefreshToken: days }
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: off-axis-pupils
+      ProtocolType: HTTP
+
+  Authorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref HttpApi
+      Name: cognito
+      AuthorizerType: JWT
+      IdentitySource: ["$request.header.Authorization"]
+      JwtConfiguration:
+        Audience: [!Ref UserPoolClient]
+        Issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
+
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ApiFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  SubmitRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /jobs
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Authorizer
+      Target: !Sub "integrations/${Integration}"
+
+  StatusRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: GET /jobs/{id}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Authorizer
+      Target: !Sub "integrations/${Integration}"
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 2
+
+  ApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ClientId:
+    Value: !Ref UserPoolClient
+  UserPoolId:
+    Value: !Ref UserPool
+  Region:
+    Value: !Ref AWS::Region
+  JobDefinition:
+    Value: !Ref JobDefinition
