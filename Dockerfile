@@ -5,7 +5,7 @@ ARG CUDA=12.1.1
 FROM nvidia/cuda:${CUDA}-devel-ubuntu22.04 AS builder
 RUN apt-get update && \
     apt-get install -y --no-install-recommends build-essential ca-certificates clang cmake curl \
-      libclang-dev pkg-config && \
+      libclang-dev noweb pkg-config && \
     rm -rf /var/lib/apt/lists/*
 ARG RUST=1.100.1
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain ${RUST}
